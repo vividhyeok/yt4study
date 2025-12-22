@@ -149,7 +149,10 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     5. **핵심 정리** - Key takeaways and important points
     
     **Formatting Guidelines (CRITICAL - Apply to ENTIRE document)**:
-    - DO NOT manually number sections (Quarto handles this)
+    - **NEVER use numbers in section headers** (e.g., "## 0.1 Title" or "# 1 Title" is WRONG)
+    - **CORRECT**: Use descriptive text only (e.g., "## 성능 최적화", "# 실습 예제")
+    - **WRONG**: "## 0.1 성능 최적화", "# 1 실습 예제" (Quarto adds numbers automatically)
+    - DO NOT manually number sections - Quarto handles ALL numbering
     - Use clear, descriptive headers (# for main, ## for sub, ### for details)
     - **MAINTAIN MARKDOWN FORMATTING THROUGHOUT**: Never switch to plain text mid-document
     - **Bold text**: Use `**text**` for emphasis on key terms and concepts
