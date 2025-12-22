@@ -1,0 +1,356 @@
+# pip install yt-dlp faster-whisper google-generativeai
+
+import os
+import sys
+import subprocess
+import shutil
+import logging
+import argparse
+import time
+from pathlib import Path
+from typing import Optional
+
+# Third-party imports
+try:
+    import yt_dlp
+    from openai import OpenAI
+    from dotenv import load_dotenv
+except ImportError as e:
+    print(f"Error: Missing dependency. {e}")
+    print("Please run: pip install -r requirements.txt")
+    sys.exit(1)
+
+# Configuration
+LOG_FORMAT = '%(asctime)s - %(levelname)s - %(message)s'
+logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+logger = logging.getLogger(__name__)
+
+# Load environment variables
+load_dotenv()
+
+# Constants
+OPENAI_MODEL = "gpt-4o" # or "gpt-3.5-turbo"
+
+def check_system_dependencies():
+    """Checks if external tools (ffmpeg, quarto) are installed, verifying local tools first."""
+    
+    # Define local tool paths
+    base_dir = Path(__file__).parent
+    local_ffmpeg = base_dir / "tools" / "ffmpeg" / "bin"
+    local_quarto = base_dir / "tools" / "quarto"
+
+    # Prepend to PATH if they exist
+    if local_ffmpeg.exists():
+        os.environ["PATH"] = str(local_ffmpeg) + os.pathsep + os.environ["PATH"]
+        logger.info(f"Added local FFmpeg to PATH: {local_ffmpeg}")
+    
+    if local_quarto.exists():
+        os.environ["PATH"] = str(local_quarto) + os.pathsep + os.environ["PATH"]
+        # Fix for portable zip structure where share folder contents are at root
+        os.environ["QUARTO_SHARE_PATH"] = str(local_quarto)
+        logger.info(f"Added local Quarto to PATH: {local_quarto}")
+        logger.info(f"Set QUARTO_SHARE_PATH: {local_quarto}")
+
+    missing = []
+    if not shutil.which("ffmpeg"):
+        missing.append("ffmpeg")
+    if not shutil.which("quarto"):
+        missing.append("quarto")
+    
+    if missing:
+        logger.error(f"Missing system dependencies: {', '.join(missing)}")
+        logger.error("Attempting to run setup_tools.py to install them locally...")
+        # Optional: Auto-run setup if missing (or just warn user)
+        sys.exit(1)
+    logger.info("System dependencies check passed.")
+
+def setup_openai_api():
+    """Configures the OpenAI API key."""
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        logger.error("OPENAI_API_KEY environment variable not found.")
+        logger.error("Please Create a .env file with OPENAI_API_KEY='your_key' or set it as an environment variable.")
+        sys.exit(1)
+    return OpenAI(api_key=api_key)
+
+def download_audio(url: str, output_dir: Path) -> Path:
+    """Downloads audio from YouTube using yt-dlp."""
+    logger.info(f"Downloading audio from: {url}")
+    
+    ydl_opts = {
+        'format': 'bestaudio/best',
+        'postprocessors': [{
+            'key': 'FFmpegExtractAudio',
+            'preferredcodec': 'mp3',
+            'preferredquality': '192',
+        }],
+        'outtmpl': str(output_dir / '%(title)s.%(ext)s'),
+        'quiet': True,
+        'no_warnings': True,
+    }
+
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            filename = ydl.prepare_filename(info)
+            # Post-processing changes extension to mp3
+            final_path = Path(filename).with_suffix('.mp3')
+            logger.info(f"Audio downloaded: {final_path.name}")
+            return final_path, info.get('title', 'Untitled')
+    except Exception as e:
+        logger.error(f"Download failed: {e}")
+        sys.exit(1)
+
+def transcribe_audio(client: OpenAI, audio_path: Path) -> str:
+    """Transcribes audio using OpenAI API (Whisper)."""
+    logger.info("Starting transcription via OpenAI API...")
+    
+    try:
+        with open(audio_path, "rb") as audio_file:
+            transcript = client.audio.transcriptions.create(
+                model="whisper-1", 
+                file=audio_file,
+                response_format="text"
+            )
+        logger.info("Transcription completed.")
+        return transcript
+    except Exception as e:
+        logger.error(f"Transcription failed: {e}")
+        sys.exit(1)
+
+def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
+    """Uses OpenAI to structure the content into a Quarto document."""
+    logger.info("Generating Quarto content with OpenAI...")
+    
+    prompt = f"""
+    You are a professional Computer Science technical writer.
+    Task: Convert the following YouTube transcript into a high-quality "Technical Lecture Note" using Quarto (.qmd).
+
+    ### Language: KOREAN (한국어)
+    **CRITICAL**: The output MUST be in **Korean**. Do not translate technical terms if they are commonly used in English (e.g., API, Pull Request, Assignee), but the explanation must be in Korean.
+
+    ### Style Guidelines:
+    1. **Format**: **DO NOT** manually number the sections (e.g., "1. Introduction"). Use clear headers (e.g., "# Introduction") and Quarto will handle the numbering.
+    2. **Tone**: Academic, Concise, Definition-Focused. Remove all speaker self-introductions ("Hello, I am..."), filler words, and conversational fluff.
+    3. **Structure**:
+       - **Core Concept**: Define the main topic in 1 sentence.
+       - **Problem & Solution**:
+         - **Problem**: What issue does this address? (Bullet points)
+         - **Solution**: How does this solve it?
+       - **Key Principles**: (e.g., "Resource-based Design")
+       - **Deep Dive / Implementation**: Technical details, trade-offs.
+       - **Summary**: A structured list of takeaways.
+    4. **Visuals (CRITICAL)**: You MUST include at least one **Mermaid diagram**.
+       - Format: Use a code block with `mermaid` language.
+       - Style: `graph TD;` (Top-Down).
+       - Content: Visualize the process or architecture described.
+    5. **Math/Code**: Use LaTeX for math ($O(n)$) and code blocks for examples.
+
+    ### Target Output Example (YAML Header MUST include fonts):
+    ---
+    title: "{title}"
+    format: pdf
+    toc: true
+    number-sections: true
+    theme: unstyled
+    mainfont: "Malgun Gothic"
+    CJKmainfont: "Malgun Gothic"
+    ---
+    
+    # API 개념 및 설계
+    ## 정의 (Definition)
+    API는 시스템 간 정보를 교환하기 위해 공유되는 경계면(Boundary)입니다...
+
+    ## Diagram
+    ```{{mermaid}}
+    graph TD;
+        A[Client] -->|Request| B[Server];
+        B -->|Response| A;
+    ```
+    (Note: The python script will remove the outer braces if you add them, just give standard markdown)
+
+    ### Transcript:
+    {transcript[:30000]}
+    """
+
+    try:
+        response = client.chat.completions.create(
+            model=OPENAI_MODEL,
+            messages=[
+                {"role": "system", "content": "You are a helpful expert technical writer."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.3
+        )
+        content = response.choices[0].message.content
+        
+        # Cleanup markdown fences if OpenAI adds them
+        if content.startswith("```"):
+            lines = content.splitlines()
+            if lines[0].startswith("```"): lines = lines[1:]
+            if lines[-1].startswith("```"): lines = lines[:-1]
+            content = "\n".join(lines)
+            
+        # Post-processing: Ensure Mermaid blocks are Quarto-compatible
+        # Replace ```mermaid with ```{mermaid}
+        content = content.replace("```mermaid", "```{mermaid}")
+            
+        return content
+    except Exception as e:
+        logger.error(f"OpenAI API error: {e}")
+        sys.exit(1)
+
+def ensure_tinytex():
+    """Checks for TeX engine and installs TinyTeX if missing."""
+    if not shutil.which("pdflatex") and not shutil.which("xelatex"):
+        logger.info("TeX engine not found. Installing TinyTeX (required for PDF)...")
+        try:
+            # Requires internet connection
+            # Using 'quarto install tinytex'
+            cmd = ["quarto", "install", "tinytex", "--update-path", "--no-prompt"]
+            subprocess.run(cmd, check=True)
+            logger.info("TinyTeX installed successfully. You may need to restart the script/terminal if PATH doesn't update immediately.")
+            
+            # Update PATH for current session if possible (usually standard locations)
+            appdata = os.getenv("APPDATA")
+            if appdata:
+                tinytex_bin = Path(appdata) / "TinyTeX" / "bin" / "windows"
+                if tinytex_bin.exists():
+                     os.environ["PATH"] += os.pathsep + str(tinytex_bin)
+        except subprocess.CalledProcessError as e:
+            logger.error(f"Failed to install TinyTeX: {e}")
+            logger.warning("PDF generation might fail. You can try installing it manually: 'quarto install tinytex'")
+
+def limit_string_length(s: str, max_chars: int = 2000) -> str:
+    """Limits string length for GET requests."""
+    return s[:max_chars]
+
+def process_mermaid_visuals(content: str, workspace_dir: Path) -> str:
+    """
+    Finds ```{mermaid} blocks, renders them via mermaid.ink API, 
+    saves as PNG, and replaces block with image link.
+    Bypasses Quarto's unstable headless browser logic.
+    """
+    import base64
+    import re
+    
+    logger.info("Processing diagrams via Mermaid.ink API...")
+    
+    # Regex to find mermaid blocks: ```{mermaid} ... ```
+    # We used {{mermaid}} in the prompt which became {mermaid} in text, 
+    # but the previous step replaced ```mermaid with ```{mermaid}.
+    # Let's match both ```mermaid and ```{mermaid} to be safe.
+    pattern = re.compile(r"```\{?mermaid\}?(.*?)```", re.DOTALL)
+    
+    def replacer(match):
+        code = match.group(1).strip()
+        # Basic Mermaid.ink encoding (Base64)
+        # Note: For complex unicode/Korean, sometimes pako compression is needed but 
+        # simple base64 often works for moderate size.
+        code_bytes = code.encode('utf-8')
+        base64_code = base64.urlsafe_b64encode(code_bytes).decode('utf-8')
+        
+        url = f"https://mermaid.ink/img/{base64_code}?bgColor=white"
+        
+        timestamp = int(time.time() * 1000)
+        img_filename = f"diagram_{timestamp}.png"
+        img_path = workspace_dir / img_filename
+        
+        try:
+            # Download image
+            with urllib.request.urlopen(url) as response:
+                if response.status == 200:
+                    data = response.read()
+                    with open(img_path, "wb") as f:
+                        f.write(data)
+                    logger.info(f"Generated diagram: {img_filename}")
+                    return f"![Architecture Diagram]({img_filename})"
+                else:
+                    logger.warning(f"Failed to fetch diagram from API (Status {response.status}). Keeping code block.")
+                    return match.group(0) # Keep original
+        except Exception as e:
+            logger.error(f"Diagram rendering failed: {e}")
+            return match.group(0) # Keep original
+
+    new_content = pattern.sub(replacer, content)
+    return new_content
+
+def render_pdf(qmd_path: Path):
+    """Renders the QMD file to PDF using Quarto."""
+    ensure_tinytex()
+    # ensure_chromium() -> Removed, using API instead
+    
+    logger.info(f"Rendering PDF: {qmd_path}")
+    try:
+        cmd = ["quarto", "render", str(qmd_path), "--to", "pdf"]
+        subprocess.run(cmd, check=True)
+        logger.info("PDF Generation successful.")
+    except subprocess.CalledProcessError as e:
+        logger.error(f"Quarto render failed: {e}")
+        logger.error("Ensure you have a TeX engine installed (e.g., TinyTeX). Run 'quarto install tinytex' if needed.")
+        sys.exit(1)
+
+def main():
+    parser = argparse.ArgumentParser(description="YouTube to Technical PDF Converter")
+    parser.add_argument("url", help="YouTube Video URL")
+    args = parser.parse_args()
+
+    # 1. System Check
+    check_system_dependencies()
+    client = setup_openai_api()
+
+    # Setup Workspace
+    workspace = Path("workspace")
+    workspace.mkdir(exist_ok=True)
+    
+    try:
+        # 2. Download
+        audio_path, video_title = download_audio(args.url, workspace)
+        
+        # 3. Transcribe
+        transcript = transcribe_audio(client, audio_path)
+        
+        # Ensure a safe title for filenames
+        safe_title = "".join([c for c in video_title if c.isalnum() or c in (' ', '-', '_')]).strip()
+        qmd_path = workspace / f"{safe_title}.qmd"
+
+        # 4. Generate Content & Process Visuals
+        if not qmd_path.exists():
+            logger.info("Generating Quarto content...")
+            qmd_content = generate_quarto_content(client, transcript, video_title)
+        else:
+            logger.info(f"Quarto file '{qmd_path.name}' already exists. Loading content.")
+            with open(qmd_path, "r", encoding="utf-8") as f:
+                qmd_content = f.read()
+
+        # Process Visuals (Run on both new and existing files to ensure diagrams are pre-rendered)
+        # This fixes the issue where retrying a run on an existing file skipped API diagram generation.
+        qmd_content = process_mermaid_visuals(qmd_content, workspace)
+        
+        # Save updated content (with images) back to file before rendering
+        with open(qmd_path, "w", encoding="utf-8") as f:
+            f.write(qmd_content)
+            
+        render_pdf(qmd_path)
+        
+        # 6. Cleanup (Optional: Keep PDF, remove others)
+        # shutil.rmtree(workspace) # Commented out to inspect intermediate files
+        if audio_path.exists():
+            os.remove(audio_path)
+            logger.info("Temporary audio file removed.")
+            
+        final_pdf = qmd_path.with_suffix('.pdf')
+        if final_pdf.exists():
+            # Move to current directory
+            shutil.move(str(final_pdf), f"{safe_title}.pdf")
+            logger.info(f"Final PDF moved to: {os.getcwd()}/{safe_title}.pdf")
+
+    except KeyboardInterrupt:
+        logger.info("Process interrupted by user.")
+        sys.exit(0)
+    except Exception as e:
+        logger.exception(f"Unexpected error: {e}")
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main()
