@@ -148,9 +148,10 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     4. **실습 예제** - All practical examples and demonstrations
     5. **핵심 정리** - Key takeaways and important points
     
-    **Formatting Guidelines**:
+    **Formatting Guidelines (CRITICAL - Apply to ENTIRE document)**:
     - DO NOT manually number sections (Quarto handles this)
     - Use clear, descriptive headers (# for main, ## for sub, ### for details)
+    - **MAINTAIN MARKDOWN FORMATTING THROUGHOUT**: Never switch to plain text mid-document
     - **Bold text**: Use `**text**` for emphasis on key terms and concepts
     - *Italic text*: Use `*text*` for secondary emphasis
     - Code blocks: Always specify language (```python, ```kotlin, ```xml, ```bash)
@@ -158,7 +159,8 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     - Lists: Use `-` for unordered lists, ensure proper spacing
     - Add Mermaid diagrams ONLY when they help visualize complex architecture, flow, or relationships
       (e.g., component interactions, state machines, process flows)
-    - Ensure blank lines between different elements (headers, paragraphs, code blocks, lists)
+    - **Ensure blank lines between ALL elements** (headers, paragraphs, code blocks, lists)
+    - **Every section must use proper markdown headers** (##, ###) - NO plain text section titles
     
     **What to INCLUDE**:
     - All code examples shown in the video
