@@ -188,7 +188,7 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     ```
     
     ### Transcript:
-    {transcript[:30000]}
+    {transcript}
     
     Remember: Create a COMPLETE study resource, not a summary. Students should learn everything from this document.
     """
