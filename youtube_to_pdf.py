@@ -174,17 +174,13 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     ---
     title: "{title}"
     format: 
-      pdf:
-        documentclass: scrartcl
-        keep-tex: false
-    toc: true
-    number-sections: true
-    mainfont: "Malgun Gothic"
-    CJKmainfont: "Malgun Gothic"
-    header-includes:
-      - \\usepackage{{xeCJK}}
-      - \\XeTeXlinebreaklocale "ko"
-      - \\XeTeXlinebreakskip = 0pt plus 1pt
+      html:
+        toc: true
+        toc-depth: 3
+        number-sections: true
+        theme: cosmo
+        code-fold: false
+        embed-resources: true
     ---
     
     **Example Mermaid Diagram** (adjust to fit content):
@@ -306,19 +302,59 @@ def process_mermaid_visuals(content: str, workspace_dir: Path) -> str:
     new_content = pattern.sub(replacer, content)
     return new_content
 
-def render_pdf(qmd_path: Path):
-    """Renders the QMD file to PDF using Quarto."""
-    ensure_tinytex()
-    # ensure_chromium() -> Removed, using API instead
+def render_html_to_pdf(qmd_path: Path):
+    """Renders QMD to HTML first, then converts HTML to PDF using Playwright."""
+    logger.info(f"Rendering HTML: {qmd_path}")
     
-    logger.info(f"Rendering PDF: {qmd_path}")
+    # Step 1: Generate HTML with Quarto
     try:
-        cmd = ["quarto", "render", str(qmd_path), "--to", "pdf"]
+        cmd = ["quarto", "render", str(qmd_path), "--to", "html"]
         subprocess.run(cmd, check=True)
-        logger.info("PDF Generation successful.")
+        logger.info("HTML generation successful.")
     except subprocess.CalledProcessError as e:
-        logger.error(f"Quarto render failed: {e}")
-        logger.error("Ensure you have a TeX engine installed (e.g., TinyTeX). Run 'quarto install tinytex' if needed.")
+        logger.error(f"Quarto HTML render failed: {e}")
+        sys.exit(1)
+    
+    # Step 2: Convert HTML to PDF using Playwright
+    html_path = qmd_path.with_suffix('.html')
+    pdf_path = qmd_path.with_suffix('.pdf')
+    
+    if not html_path.exists():
+        logger.error(f"HTML file not found: {html_path}")
+        sys.exit(1)
+    
+    logger.info(f"Converting HTML to PDF: {html_path} -> {pdf_path}")
+    
+    try:
+        from playwright.sync_api import sync_playwright
+        
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(f"file:///{html_path.absolute().as_posix()}")
+            page.pdf(path=str(pdf_path), format='A4', print_background=True, margin={
+                'top': '20mm',
+                'right': '20mm',
+                'bottom': '20mm',
+                'left': '20mm'
+            })
+            browser.close()
+            
+        logger.info("PDF Generation successful.")
+        
+        # Cleanup HTML file
+        if html_path.exists():
+            os.remove(html_path)
+            logger.info("Temporary HTML file removed.")
+            
+    except ImportError:
+        logger.error("Playwright not installed. Installing...")
+        subprocess.run([sys.executable, "-m", "pip", "install", "playwright"], check=True)
+        subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=True)
+        logger.info("Playwright installed. Please run the script again.")
+        sys.exit(1)
+    except Exception as e:
+        logger.error(f"HTML to PDF conversion failed: {e}")
         sys.exit(1)
 
 def main():
@@ -361,8 +397,8 @@ def main():
         # Save updated content (with images) back to file before rendering
         with open(qmd_path, "w", encoding="utf-8") as f:
             f.write(qmd_content)
-            
-        render_pdf(qmd_path)
+        
+        render_html_to_pdf(qmd_path)
         
         # 6. Cleanup (Optional: Keep PDF, remove others)
         # shutil.rmtree(workspace) # Commented out to inspect intermediate files
