@@ -124,30 +124,52 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     logger.info("Generating Quarto content with OpenAI...")
     
     prompt = f"""
-    You are a professional Computer Science technical writer.
-    Task: Convert the following YouTube transcript into a high-quality "Technical Lecture Note" using Quarto (.qmd).
+    You are a professional Computer Science technical writer creating comprehensive lecture notes.
+    Task: Convert the following YouTube lecture transcript into detailed study material using Quarto (.qmd).
 
-    ### Language: KOREAN (한국어)
-    **CRITICAL**: The output MUST be in **Korean**. Do not translate technical terms if they are commonly used in English (e.g., API, Pull Request, Assignee), but the explanation must be in Korean.
-
-    ### Style Guidelines:
-    1. **Format**: **DO NOT** manually number the sections (e.g., "1. Introduction"). Use clear headers (e.g., "# Introduction") and Quarto will handle the numbering.
-    2. **Tone**: Academic, Concise, Definition-Focused. Remove all speaker self-introductions ("Hello, I am..."), filler words, and conversational fluff.
-    3. **Structure**:
-       - **Core Concept**: Define the main topic in 1 sentence.
-       - **Problem & Solution**:
-         - **Problem**: What issue does this address? (Bullet points)
-         - **Solution**: How does this solve it?
-       - **Key Principles**: (e.g., "Resource-based Design")
-       - **Deep Dive / Implementation**: Technical details, trade-offs.
-       - **Summary**: A structured list of takeaways.
-    4. **Visuals (CRITICAL)**: You MUST include at least one **Mermaid diagram**.
-       - Format: Use a code block with `mermaid` language.
-       - Style: `graph TD;` (Top-Down).
-       - Content: Visualize the process or architecture described.
-    5. **Math/Code**: Use LaTeX for math ($O(n)$) and code blocks for examples.
-
-    ### Target Output Example (YAML Header MUST include fonts):
+    ### CRITICAL REQUIREMENTS:
+    
+    **Language**: Output MUST be in **Korean (한국어)**. Keep technical terms in English (e.g., API, Widget, Callback) but explain in Korean.
+    
+    **Content Philosophy**: 
+    - This is NOT a summary - it's a complete study guide
+    - Follow the lecture chronologically from start to finish
+    - Include ALL examples, code snippets, and demonstrations mentioned
+    - Preserve the instructor's explanations and reasoning
+    - Students should be able to study from this WITHOUT watching the video
+    
+    **Structure**:
+    1. **강의 개요** - Brief introduction to the topic
+    2. **핵심 개념** - Main concepts explained in order of appearance
+    3. **상세 설명** - Detailed walkthrough following the lecture flow
+       - Include subsections for each major topic covered
+       - Preserve all code examples with proper syntax highlighting
+       - Include step-by-step explanations
+    4. **실습 예제** - All practical examples and demonstrations
+    5. **핵심 정리** - Key takeaways and important points
+    
+    **Formatting Guidelines**:
+    - DO NOT manually number sections (Quarto handles this)
+    - Use clear, descriptive headers
+    - Include code blocks with language specification (```kotlin, ```xml, etc.)
+    - Add at least one Mermaid diagram to visualize architecture/flow
+    - Use bullet points for lists
+    - Use bold (**text**) for emphasis on key terms
+    
+    **What to INCLUDE**:
+    - All code examples shown in the video
+    - Step-by-step procedures
+    - Explanations of "why" not just "what"
+    - Common mistakes or pitfalls mentioned
+    - Best practices discussed
+    - Comparisons between different approaches
+    
+    **What to EXCLUDE**:
+    - Speaker introductions ("안녕하세요, 저는...")
+    - Filler words and hesitations
+    - Off-topic tangents
+    
+    **YAML Header Template**:
     ---
     title: "{title}"
     format: pdf
@@ -158,20 +180,17 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     CJKmainfont: "Malgun Gothic"
     ---
     
-    # API 개념 및 설계
-    ## 정의 (Definition)
-    API는 시스템 간 정보를 교환하기 위해 공유되는 경계면(Boundary)입니다...
-
-    ## Diagram
+    **Example Mermaid Diagram** (adjust to fit content):
     ```{{mermaid}}
     graph TD;
-        A[Client] -->|Request| B[Server];
-        B -->|Response| A;
+        A[Component A] -->|interaction| B[Component B];
+        B --> C[Result];
     ```
-    (Note: The python script will remove the outer braces if you add them, just give standard markdown)
-
+    
     ### Transcript:
     {transcript[:30000]}
+    
+    Remember: Create a COMPLETE study resource, not a summary. Students should learn everything from this document.
     """
 
     try:
