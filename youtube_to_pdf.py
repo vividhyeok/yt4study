@@ -183,11 +183,8 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     CJKmainfont: "Malgun Gothic"
     header-includes:
       - \\usepackage{{xeCJK}}
-      - \\usepackage{{kotex}}
       - \\XeTeXlinebreaklocale "ko"
-      - \\XeTeXlinebreakskip = 0pt plus 1pt
-      - \\usepackage[hangul]{{babel}}
-      - \\usepackage{{microtype}}
+      - \\XeTeXlinebreakskip = 0pt plus 1pt minus 0.1pt
       - \\sloppy
     ---
     
