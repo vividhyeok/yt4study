@@ -102,22 +102,104 @@ def download_audio(url: str, output_dir: Path) -> Path:
         logger.error(f"Download failed: {e}")
         sys.exit(1)
 
+def split_audio(audio_path: Path, chunk_size_mb: int = 20) -> list[Path]:
+    """Splits audio file into chunks if it exceeds size limit."""
+    file_size_mb = audio_path.stat().st_size / (1024 * 1024)
+    
+    if file_size_mb <= 24:  # Under Whisper API limit
+        return [audio_path]
+    
+    logger.info(f"Audio file is {file_size_mb:.1f}MB, splitting into chunks...")
+    
+    # Use ffmpeg to split audio
+    chunk_duration = int((chunk_size_mb / file_size_mb) * get_audio_duration(audio_path))
+    chunks = []
+    
+    chunk_index = 0
+    while True:
+        start_time = chunk_index * chunk_duration
+        chunk_path = audio_path.parent / f"{audio_path.stem}_chunk{chunk_index}{audio_path.suffix}"
+        
+        cmd = [
+            "ffmpeg", "-i", str(audio_path),
+            "-ss", str(start_time),
+            "-t", str(chunk_duration),
+            "-c", "copy",
+            str(chunk_path),
+            "-y"
+        ]
+        
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        
+        if not chunk_path.exists() or chunk_path.stat().st_size < 1000:
+            break
+            
+        chunks.append(chunk_path)
+        chunk_index += 1
+        logger.info(f"Created chunk {chunk_index}: {chunk_path.name}")
+    
+    return chunks
+
+def get_audio_duration(audio_path: Path) -> int:
+    """Gets audio duration in seconds using ffprobe."""
+    cmd = [
+        "ffprobe", "-v", "error",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        str(audio_path)
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    return int(float(result.stdout.strip()))
+
 def transcribe_audio(client: OpenAI, audio_path: Path) -> str:
-    """Transcribes audio using OpenAI API (Whisper)."""
+    """Transcribes audio using OpenAI API (Whisper), splitting if necessary."""
     logger.info("Starting transcription via OpenAI API...")
     
-    try:
-        with open(audio_path, "rb") as audio_file:
-            transcript = client.audio.transcriptions.create(
-                model="whisper-1", 
-                file=audio_file,
-                response_format="text"
-            )
-        logger.info("Transcription completed.")
-        return transcript
-    except Exception as e:
-        logger.error(f"Transcription failed: {e}")
-        sys.exit(1)
+    # Check if splitting is needed
+    chunks = split_audio(audio_path)
+    
+    if len(chunks) == 1:
+        # Single file, transcribe normally
+        try:
+            with open(audio_path, "rb") as audio_file:
+                transcript = client.audio.transcriptions.create(
+                    model="whisper-1", 
+                    file=audio_file,
+                    response_format="text"
+                )
+            logger.info("Transcription completed.")
+            return transcript
+        except Exception as e:
+            logger.error(f"Transcription failed: {e}")
+            sys.exit(1)
+    else:
+        # Multiple chunks, transcribe and combine
+        full_transcript = []
+        
+        for i, chunk_path in enumerate(chunks, 1):
+            logger.info(f"Transcribing chunk {i}/{len(chunks)}...")
+            try:
+                with open(chunk_path, "rb") as audio_file:
+                    transcript = client.audio.transcriptions.create(
+                        model="whisper-1",
+                        file=audio_file,
+                        response_format="text"
+                    )
+                full_transcript.append(transcript)
+                
+                # Cleanup chunk
+                os.remove(chunk_path)
+                
+            except Exception as e:
+                logger.error(f"Chunk {i} transcription failed: {e}")
+                # Cleanup remaining chunks
+                for remaining_chunk in chunks[i:]:
+                    if remaining_chunk.exists():
+                        os.remove(remaining_chunk)
+                sys.exit(1)
+        
+        logger.info("All chunks transcribed successfully.")
+        return " ".join(full_transcript)
 
 def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     """Uses OpenAI to structure the content into a Quarto document."""
