@@ -157,7 +157,15 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     - **MAINTAIN MARKDOWN FORMATTING THROUGHOUT**: Never switch to plain text mid-document
     - **Bold text**: Use `**text**` for emphasis on key terms and concepts
     - *Italic text*: Use `*text*` for secondary emphasis
-    - Code blocks: Always specify language (```python, ```kotlin, ```xml, ```bash)
+    - **Code blocks**: Use 4-space indentation for code (NOT fenced blocks with ```)
+      Example:
+      
+          // This is indented code
+          POST /api/endpoint
+          {{
+            "key": "value"
+          }}
+      
     - Inline code: Use `backticks` for technical terms, function names, variables
     - Lists: Use `-` for unordered lists, ensure proper spacing
     - Add Mermaid diagrams ONLY when they help visualize complex architecture, flow, or relationships
