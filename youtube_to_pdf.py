@@ -184,8 +184,7 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     header-includes:
       - \\usepackage{{xeCJK}}
       - \\XeTeXlinebreaklocale "ko"
-      - \\XeTeXlinebreakskip = 0pt plus 1pt minus 0.1pt
-      - \\sloppy
+      - \\XeTeXlinebreakskip = 0pt plus 1pt
     ---
     
     **Example Mermaid Diagram** (adjust to fit content):
