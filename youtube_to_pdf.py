@@ -267,7 +267,9 @@ def process_mermaid_visuals(content: str, workspace_dir: Path) -> str:
                     with open(img_path, "wb") as f:
                         f.write(data)
                     logger.info(f"Generated diagram: {img_filename}")
-                    return f"![Architecture Diagram]({img_filename})"
+                    # Add width constraint to prevent oversized diagrams in PDF
+                    # 70% of page width is optimal for readability
+                    return f"![Architecture Diagram]({img_filename}){{width=70%}}"
                 else:
                     logger.warning(f"Failed to fetch diagram from API (Status {response.status}). Keeping code block.")
                     return match.group(0) # Keep original
