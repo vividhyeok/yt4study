@@ -152,7 +152,8 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     - DO NOT manually number sections (Quarto handles this)
     - Use clear, descriptive headers
     - Include code blocks with language specification (```kotlin, ```xml, etc.)
-    - Add at least one Mermaid diagram to visualize architecture/flow
+    - Add Mermaid diagrams ONLY when they help visualize complex architecture, flow, or relationships
+      (e.g., component interactions, state machines, process flows)
     - Use bullet points for lists
     - Use bold (**text**) for emphasis on key terms
     
