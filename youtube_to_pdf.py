@@ -251,7 +251,9 @@ def process_mermaid_visuals(content: str, workspace_dir: Path) -> str:
         code_bytes = code.encode('utf-8')
         base64_code = base64.urlsafe_b64encode(code_bytes).decode('utf-8')
         
-        url = f"https://mermaid.ink/img/{base64_code}?bgColor=white"
+        # Mermaid.ink API with quality parameters
+        # scale=2 for higher resolution, theme=default for clean look
+        url = f"https://mermaid.ink/img/{base64_code}?bgColor=white&scale=2&theme=default"
         
         timestamp = int(time.time() * 1000)
         img_filename = f"diagram_{timestamp}.png"
