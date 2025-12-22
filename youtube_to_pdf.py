@@ -173,12 +173,18 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     **YAML Header Template**:
     ---
     title: "{title}"
-    format: pdf
+    format: 
+      pdf:
+        documentclass: scrartcl
+        keep-tex: false
     toc: true
     number-sections: true
-    theme: unstyled
     mainfont: "Malgun Gothic"
     CJKmainfont: "Malgun Gothic"
+    header-includes:
+      - \\usepackage{{xeCJK}}
+      - \\XeTeXlinebreaklocale "ko"
+      - \\XeTeXlinebreakskip = 0pt plus 1pt
     ---
     
     **Example Mermaid Diagram** (adjust to fit content):
