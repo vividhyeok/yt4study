@@ -131,22 +131,21 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     
     **Language**: Output MUST be in **Korean (한국어)**. Keep technical terms in English (e.g., API, Widget, Callback) but explain in Korean.
     
-    **Content Philosophy**: 
-    - This is NOT a summary - it's a complete study guide
-    - Follow the lecture chronologically from start to finish
-    - Include ALL examples, code snippets, and demonstrations mentioned
-    - Preserve the instructor's explanations and reasoning
-    - Students should be able to study from this WITHOUT watching the video
+    **Content Philosophy (CRITICAL)**: 
+    - **DO NOT SUMMARIZE** - Write everything the instructor says, in order
+    - **Follow the video timeline**: Topic 1 → Topic 2 → Topic 3 (exactly as presented)
+    - **Include EVERYTHING**: All examples, explanations, side notes, demonstrations
+    - **No length limit**: Write as much as needed to cover the entire lecture
+    - **Think like a stenographer**: Capture the lecture flow, not reorganize it
+    - Students should learn the SAME THINGS in the SAME ORDER as the video
     
-    **Structure**:
-    1. **강의 개요** - Brief introduction to the topic
-    2. **핵심 개념** - Main concepts explained in order of appearance
-    3. **상세 설명** - Detailed walkthrough following the lecture flow
-       - Include subsections for each major topic covered
-       - Preserve all code examples with proper syntax highlighting
-       - Include step-by-step explanations
-    4. **실습 예제** - All practical examples and demonstrations
-    5. **핵심 정리** - Key takeaways and important points
+    **Structure (Keep it simple)**:
+    1. **강의 개요** - Brief intro (1-2 sentences)
+    2. **강의 내용** - Main section with subsections for each major topic AS IT APPEARS
+       - Use ## for each new topic the instructor introduces
+       - Write everything about that topic before moving to the next
+       - Preserve the instructor's order and flow
+    3. **정리** - Brief summary at the end (optional, only if instructor provides one)
     
     **Formatting Guidelines (CRITICAL - Apply to ENTIRE document)**:
     - **NEVER use numbers in section headers** (e.g., "## 0.1 Title" or "# 1 Title" is WRONG)
@@ -216,10 +215,11 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
         response = client.chat.completions.create(
             model=OPENAI_MODEL,
             messages=[
-                {"role": "system", "content": "You are a helpful expert technical writer."},
+                {"role": "system", "content": "You are a helpful expert technical writer who creates complete, chronological lecture transcriptions."},
                 {"role": "user", "content": prompt}
             ],
-            temperature=0.3
+            temperature=0.3,
+            max_tokens=16000  # Allow longer output for complete coverage
         )
         content = response.choices[0].message.content
         
