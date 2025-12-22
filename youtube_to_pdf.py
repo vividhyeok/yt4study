@@ -150,12 +150,15 @@ def generate_quarto_content(client: OpenAI, transcript: str, title: str) -> str:
     
     **Formatting Guidelines**:
     - DO NOT manually number sections (Quarto handles this)
-    - Use clear, descriptive headers
-    - Include code blocks with language specification (```kotlin, ```xml, etc.)
+    - Use clear, descriptive headers (# for main, ## for sub, ### for details)
+    - **Bold text**: Use `**text**` for emphasis on key terms and concepts
+    - *Italic text*: Use `*text*` for secondary emphasis
+    - Code blocks: Always specify language (```python, ```kotlin, ```xml, ```bash)
+    - Inline code: Use `backticks` for technical terms, function names, variables
+    - Lists: Use `-` for unordered lists, ensure proper spacing
     - Add Mermaid diagrams ONLY when they help visualize complex architecture, flow, or relationships
       (e.g., component interactions, state machines, process flows)
-    - Use bullet points for lists
-    - Use bold (**text**) for emphasis on key terms
+    - Ensure blank lines between different elements (headers, paragraphs, code blocks, lists)
     
     **What to INCLUDE**:
     - All code examples shown in the video
