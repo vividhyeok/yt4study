@@ -252,8 +252,9 @@ def process_mermaid_visuals(content: str, workspace_dir: Path) -> str:
         base64_code = base64.urlsafe_b64encode(code_bytes).decode('utf-8')
         
         # Mermaid.ink API with quality parameters
-        # scale=2 for higher resolution, theme=default for clean look
-        url = f"https://mermaid.ink/img/{base64_code}?bgColor=white&scale=2&theme=default"
+        # scale=1.5 for good quality without excessive size
+        # Let diagrams render at natural size based on content
+        url = f"https://mermaid.ink/img/{base64_code}?bgColor=white&scale=1.5&theme=default"
         
         timestamp = int(time.time() * 1000)
         img_filename = f"diagram_{timestamp}.png"
@@ -267,9 +268,8 @@ def process_mermaid_visuals(content: str, workspace_dir: Path) -> str:
                     with open(img_path, "wb") as f:
                         f.write(data)
                     logger.info(f"Generated diagram: {img_filename}")
-                    # Add width constraint to prevent oversized diagrams in PDF
-                    # 70% of page width is optimal for readability
-                    return f"![Architecture Diagram]({img_filename}){{width=70%}}"
+                    # No width constraint - let diagram scale naturally based on content
+                    return f"![Architecture Diagram]({img_filename})"
                 else:
                     logger.warning(f"Failed to fetch diagram from API (Status {response.status}). Keeping code block.")
                     return match.group(0) # Keep original
